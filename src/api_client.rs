@@ -1,4 +1,5 @@
 use axum::http::StatusCode;
+use axum::response::IntoResponse;
 use chrono::Utc;
 use reqwest::Client;
 use std::env;
@@ -95,5 +96,24 @@ pub async fn search_zip_by_address_api(
         Ok(address_res)
     } else {
         Err(AppError::ApiError(response.status()))
+    }
+}
+
+// Implement IntoResponse for AppError to convert it into an HTTP response
+impl IntoResponse for AppError {
+    fn into_response(self) -> axum::response::Response {
+        let (status, error_message) = match self {
+            AppError::Reqwest(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+            AppError::TokenRequestFailed { status, text } => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!(
+                    "Failed to get token. Upstream API returned status {} with body: {}",
+                    status, text
+                ),
+            ),
+            AppError::ApiError(status) => (status, "API Error".to_string()),
+        };
+
+        (status, error_message).into_response()
     }
 }

@@ -1,11 +1,13 @@
-use axum::{routing::{get, post}, Router};
+use axum::{
+    routing::{get, post},
+    Router,
+};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use crate::api_client::{get_token, AppError};
 use crate::handlers::{search_address, search_zip_by_address, AppState};
-
 
 pub async fn create_app() -> Result<Router, AppError> {
     dotenvy::dotenv().ok();
