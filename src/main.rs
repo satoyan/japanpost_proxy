@@ -2,7 +2,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Json},
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use chrono::{DateTime, Utc};
@@ -43,6 +43,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/search/:postal_code", get(search_address))
+        .route("/addresszip", post(search_zip_by_address))
         .with_state(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
@@ -112,14 +113,35 @@ async fn search_address(
         .await?;
 
     if response.status().is_success() {
-        // Read the response as text first for debugging
-        let response_text = response.text().await?;
-        println!("Raw API Response: {}", response_text);
-
-        // Now, try to deserialize the text into our struct
-        let search_res: SearchcodeSearchRes = serde_json::from_str(&response_text)
-            .map_err(|e| AppError::JsonDeserialization(e.to_string()))?;
+        let search_res: SearchcodeSearchRes = response.json().await?;
         Ok(Json(search_res))
+    } else {
+        Err(AppError::ApiError(response.status()))
+    }
+}
+
+async fn search_zip_by_address(
+    State(state): State<AppState>,
+    Json(payload): Json<AddressReq>,
+) -> Result<Json<AddressRes>, AppError> {
+    let mut token_info = state.token_info.lock().await;
+
+    if Utc::now() >= token_info.expires_at {
+        *token_info = get_token().await?;
+    }
+
+    let client = Client::new();
+    let response = client
+        .post("https://api.da.pf.japanpost.jp/api/v1/addresszip")
+        .bearer_auth(&token_info.token)
+        .header(reqwest::header::USER_AGENT, "curl/7.81.0") // Mimic curl's user agent
+        .json(&payload)
+        .send()
+        .await?;
+
+    if response.status().is_success() {
+        let address_res: AddressRes = response.json().await?;
+        Ok(Json(address_res))
     } else {
         Err(AppError::ApiError(response.status()))
     }
@@ -167,12 +189,82 @@ struct JTokenRes {
     scope: String,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+struct AddressReq {
+    #[serde(rename = "pref_code")]
+    pref_code: Option<String>,
+    #[serde(rename = "pref_name")]
+    pref_name: Option<String>,
+    #[serde(rename = "pref_kana")]
+    pref_kana: Option<String>,
+    #[serde(rename = "pref_roma")]
+    pref_roma: Option<String>,
+    #[serde(rename = "city_code")]
+    city_code: Option<String>,
+    #[serde(rename = "city_name")]
+    city_name: Option<String>,
+    #[serde(rename = "city_kana")]
+    city_kana: Option<String>,
+    #[serde(rename = "city_roma")]
+    city_roma: Option<String>,
+    #[serde(rename = "town_name")]
+    town_name: Option<String>,
+    #[serde(rename = "town_kana")]
+    town_kana: Option<String>,
+    #[serde(rename = "town_roma")]
+    town_roma: Option<String>,
+    #[serde(rename = "freeword")]
+    freeword: Option<String>,
+    #[serde(rename = "flg_getcity")]
+    flg_getcity: Option<f64>,
+    #[serde(rename = "flg_getpref")]
+    flg_getpref: Option<f64>,
+    page: Option<i32>,
+    limit: Option<i32>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct AddressRes {
+    level: i32,
+    page: i32,
+    limit: i32,
+    count: i32,
+    addresses: Vec<AddressDetail>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct AddressDetail {
+    #[serde(rename = "zip_code")]
+    zip_code: Option<String>,
+    #[serde(rename = "pref_code")]
+    pref_code: Option<String>,
+    #[serde(rename = "pref_name")]
+    pref_name: Option<String>,
+    #[serde(rename = "pref_kana")]
+    pref_kana: Option<String>,
+    #[serde(rename = "pref_roma")]
+    pref_roma: Option<String>,
+    #[serde(rename = "city_code")]
+    city_code: Option<String>,
+    #[serde(rename = "city_name")]
+    city_name: Option<String>,
+    #[serde(rename = "city_kana")]
+    city_kana: Option<String>,
+    #[serde(rename = "city_roma")]
+    city_roma: Option<String>,
+    #[serde(rename = "town_name")]
+    town_name: Option<String>,
+    #[serde(rename = "town_kana")]
+    town_kana: Option<String>,
+    #[serde(rename = "town_roma")]
+    town_roma: Option<String>,
+}
+
 #[derive(Debug)]
 enum AppError {
     Reqwest(reqwest::Error),
     TokenRequestFailed { status: StatusCode, text: String },
     ApiError(StatusCode),
-    JsonDeserialization(String),
 }
 
 // Implement IntoResponse for AppError to convert it into an HTTP response
@@ -188,10 +280,6 @@ impl IntoResponse for AppError {
                 ),
             ),
             AppError::ApiError(status) => (status, "API Error".to_string()),
-            AppError::JsonDeserialization(err) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("error decoding response body: {}", err),
-            ),
         };
 
         (status, error_message).into_response()
