@@ -2,6 +2,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
+use std::env;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -35,7 +36,12 @@ pub async fn create_app() -> Result<Router, AppError> {
 }
 
 pub async fn run_app(app: Router) {
-    let addr = SocketAddr::from(([0, 0, 0, 0], 3000));
+    let port = env::var("APP_PORT")
+        .unwrap_or_else(|_| "3000".to_string())
+        .parse::<u16>()
+        .expect("APP_PORT must be a valid port number");
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
     println!("listening on {}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();

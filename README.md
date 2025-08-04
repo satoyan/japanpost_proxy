@@ -19,11 +19,13 @@ Create a `.env` file in the root directory of the project with the following env
 CLIENT_ID="your_japan_post_api_client_id"
 SECRET_KEY="your_japan_post_api_secret_key"
 SOURCE_IP="your_source_ip_address"
+APP_PORT=3000
 ```
 
 *   `CLIENT_ID`: Your Japan Post API client ID.
 *   `SECRET_KEY`: Your Japan Post API secret key.
 *   `SOURCE_IP`: The source IP address to be sent in the `x-forwarded-for` header for API requests.
+*   `APP_PORT`: The port number for the application to listen on (default: 3000).
 
 ### Running Locally (without containerization)
 
@@ -59,7 +61,7 @@ SOURCE_IP="your_source_ip_address"
     # docker run -p 3000:3000 --env-file ./.env japanpost_proxy
     ```
 
-    This will map port `3000` from the container to port `3000` on your host machine. The application will be accessible at `http://localhost:3000`.
+    This will map port `3000` from the container to port `3000` on your host machine. The application will be accessible at `http://localhost:3000`. You can change the port by setting the `APP_PORT` environment variable and updating the port mapping.
 
 ## API Endpoints
 
