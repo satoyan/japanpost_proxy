@@ -4,14 +4,17 @@ use chrono::Utc;
 use reqwest::Client;
 use std::env;
 
-use crate::models::{AddressReq, AddressRes, JTokenRes, SearchcodeSearchRes, TokenInfo};
+use crate::models::{AddressReq, JTokenRes, TokenInfo};
+use serde_json::Value;
 
 #[derive(Debug)]
 pub enum AppError {
     Reqwest(reqwest::Error),
     TokenRequestFailed { status: StatusCode, text: String },
-    ApiError(StatusCode),
+    ApiError(StatusCode, Value),
 }
+
+
 
 impl From<reqwest::Error> for AppError {
     fn from(err: reqwest::Error) -> Self {
@@ -58,7 +61,7 @@ pub async fn get_token() -> Result<TokenInfo, AppError> {
 pub async fn search_address_api(
     token: &str,
     postal_code: &str,
-) -> Result<SearchcodeSearchRes, AppError> {
+) -> Result<Value, AppError> {
     let client = Client::new();
     let response = client
         .get(&format!(
@@ -71,17 +74,19 @@ pub async fn search_address_api(
         .await?;
 
     if response.status().is_success() {
-        let search_res: SearchcodeSearchRes = response.json().await?;
+        let search_res: Value = response.json().await?;
         Ok(search_res)
     } else {
-        Err(AppError::ApiError(response.status()))
+        let status = response.status();
+        let text = response.json().await?;
+        Err(AppError::ApiError(status, text))
     }
 }
 
 pub async fn search_zip_by_address_api(
     token: &str,
     payload: AddressReq,
-) -> Result<AddressRes, AppError> {
+) -> Result<Value, AppError> {
     let client = Client::new();
     let response = client
         .post("https://api.da.pf.japanpost.jp/api/v1/addresszip")
@@ -92,10 +97,12 @@ pub async fn search_zip_by_address_api(
         .await?;
 
     if response.status().is_success() {
-        let address_res: AddressRes = response.json().await?;
+        let address_res: Value = response.json().await?;
         Ok(address_res)
     } else {
-        Err(AppError::ApiError(response.status()))
+        let status = response.status();
+        let text = response.json().await?;
+        Err(AppError::ApiError(status, text))
     }
 }
 
@@ -111,7 +118,7 @@ impl IntoResponse for AppError {
                     status, text
                 ),
             ),
-            AppError::ApiError(status) => (status, "API Error".to_string()),
+            AppError::ApiError(status, value) => (status, value.to_string()),
         };
 
         (status, error_message).into_response()

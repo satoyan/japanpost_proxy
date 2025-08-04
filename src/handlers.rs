@@ -6,7 +6,8 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use crate::api_client::{get_token, search_address_api, search_zip_by_address_api, AppError};
-use crate::models::{AddressReq, AddressRes, SearchcodeSearchRes, TokenInfo};
+use crate::models::{AddressReq, TokenInfo};
+use serde_json::Value;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -16,7 +17,7 @@ pub struct AppState {
 pub async fn search_address(
     State(state): State<AppState>,
     Path(postal_code): Path<String>,
-) -> Result<Json<SearchcodeSearchRes>, AppError> {
+) -> Result<Json<Value>, AppError> {
     let mut token_info = state.token_info.lock().await;
 
     if chrono::Utc::now() >= token_info.expires_at {
@@ -30,7 +31,7 @@ pub async fn search_address(
 pub async fn search_zip_by_address(
     State(state): State<AppState>,
     Json(payload): Json<AddressReq>,
-) -> Result<Json<AddressRes>, AppError> {
+) -> Result<Json<Value>, AppError> {
     let mut token_info = state.token_info.lock().await;
 
     if chrono::Utc::now() >= token_info.expires_at {
