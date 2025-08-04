@@ -71,3 +71,9 @@ APP_PORT=3000
 *   **POST /addresszip**
     Searches for ZIP code by address details (request body required).
 
+## Proxy Behavior
+
+This application acts as a pass-through proxy for the Japan Post API. It handles the authentication and token management, and then forwards the request to the appropriate Japan Post API endpoint. The JSON response from the Japan Post API is returned directly to the client without any modifications.
+
+This approach ensures that if the Japan Post API updates its response with new fields or changes, the client will receive the original, unmodified response.
+
